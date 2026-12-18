@@ -1,0 +1,10 @@
+# Nunca versionar sessão/credenciais nem dados pessoais
+.env
+.env.*
+!.env.example
+secrets/
+*.session
+.claude/settings.local.json
+# Cache local das skills
+.cache/
+node_modules/
