@@ -1,0 +1,45 @@
+{
+ "budget": {
+  "amount": 4,
+  "currency": "divine"
+ },
+ "top": 5,
+ "floor": 0.2,
+ "anchorBelow": 0.8,
+ "fetchN": 10,
+ "fetchWeighted": 30,
+ "status": "securable",
+ "useNinja": true,
+ "weights": {
+  "level": 3,
+  "base": 5,
+  "mod": 1
+ },
+ "mainTiers": [
+  {
+   "miss": 0,
+   "ratio": 0.8
+  },
+  {
+   "miss": 1,
+   "ratio": 0.6
+  },
+  {
+   "miss": null
+  }
+ ],
+ "secondary": {
+  "default": [
+   "Accuracy Rating",
+   "per enemy killed",
+   "per Enemy Hit",
+   "Leech",
+   "Light Radius",
+   "Attribute Requirements",
+   "Stun Threshold",
+   "maximum Mana",
+   "Splash",
+   "Maximum Rage"
+  ]
+ }
+}
