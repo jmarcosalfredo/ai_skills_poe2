@@ -239,7 +239,9 @@
       if (useW) stats.push({ type: 'weight', filters: wf, value: { min: 1 } });
       if (!stats.length) stats.push({ type: 'and', filters: [] });
       const sort = pd ? { pdps: 'desc' } : (useW ? { 'statgroup.0': 'desc' } : { price: 'asc' });
-      return { query: { status: { option: cfg.status }, stats, filters }, sort };
+      const query = { status: { option: cfg.status }, stats, filters };
+      if (cfg.baseType) query.type = cfg.baseType; // base exata (ex.: 'Greatsword'), quando o usuario quer a mesma base e nao so a categoria
+      return { query, sort };
     };
     S.build = build; S.lvMax = ks[0];
     const out = [];
