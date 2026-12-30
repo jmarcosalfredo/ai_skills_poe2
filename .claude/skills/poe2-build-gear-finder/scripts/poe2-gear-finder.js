@@ -1,15 +1,17 @@
-// poe2-gear-finder.js v1 - acha pecas parecidas com o template de uma build (Mobalytics) dentro de um orcamento.
+// poe2-gear-finder.js v3 - acha pecas parecidas com o template de uma build (Mobalytics) dentro de um orcamento.
 // Rodar na aba pathofexile.com/trade2 (Chrome logado). Somente leitura.
 // Entrada: window.__GF_TEMPLATE (saida de read-mobalytics.js), window.__GF_CFG (config.json + budgetDiv do pedido),
 //          window.__POE2_NINJA opcional ({ val: { id: valor em divine } }), igual a skill poe2-trade-check.
 // Uso: await window.__gf.step(15000) ate { done: true }; depois window.__gf.head(), .table(i), .anchor(), .ids().
 (() => {
-  if (window.__gf && window.__gf.version === 1) return 'gf helper ja carregado';
+  if (window.__gf && window.__gf.version === 3) return 'gf helper ja carregado';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const DEF = {
     budget: { amount: 4, currency: 'divine' }, top: 5, floor: 0.2, anchorBelow: 0.8, status: 'securable', useNinja: true, fetchN: 10, fetchWeighted: 30,
     weights: { level: 3, base: 5, mod: 1 },
     mainTiers: [{ miss: 0, ratio: 0.8 }, { miss: 1, ratio: 0.6 }, { miss: null }],
+    levelAlso: { 'Level of all Melee Skills': ['Level of all Attack Skills'] },
+    exclude: [],
     secondary: { default: ['Accuracy Rating', 'per enemy killed', 'per Enemy Hit', 'Leech', 'Light Radius', 'Attribute Requirements', 'Stun Threshold', 'maximum Mana', 'Splash', 'Maximum Rage'] }
   };
   const CFG = () => {
@@ -156,6 +158,31 @@
     while (C.level.length > 1) C.main.push(C.level.pop());
     return C;
   }
+  // Niveis equivalentes (config levelAlso): ex. '+# to Level of all Attack Skills' tambem sobe uma skill Melee de ataque (Eviscerate).
+  // O nivel do item passa a ser a soma do mod do template com os equivalentes; a busca aceita qualquer um deles >= degrau
+  // (grupo count min 1, com todas as variantes do stat: explicit, crafted, fractured, desecrated...).
+  function linkLevelAlso(C, all) {
+    const lv = C && C.level[0]; if (!lv || !lv.label) return;
+    const alias = [];
+    for (const [k, v] of Object.entries(CFG().levelAlso || {})) if (lv.label.toLowerCase().includes(k.toLowerCase())) for (const a of v) if (!alias.includes(a)) alias.push(a);
+    if (!alias.length) return;
+    const nl = norm(lv.label).toLowerCase();
+    lv.alts = alias.map(a => { const label = norm(lv.label.replace(/Level of .*$/i, a)); return { label, rx: rxOf(label) }; });
+    const texts = new Set([nl, ...lv.alts.map(a => a.label.toLowerCase())]);
+    lv.ids = [...new Set(all.filter(e => !/^pseudo\./.test(e.id) && texts.has(norm(e.text).toLowerCase())).map(e => e.id))];
+    lv.short = shortOf(lv.label) + (lv.alts.length ? ' (+' + lv.alts.map(a => a.label.replace(/^.*Level of all /i, '')).join('/') + ')' : '');
+  }
+  // Mods proibidos (config exclude, texto do trade com #): ex. 'Can have # additional Crafted Modifier' quando a outra arma ja tem
+  // e o jogo nao deixa equipar duas. Vira um grupo 'not' com todas as variantes do stat, e a linha local tambem e descartada.
+  function linkExclude(all) {
+    const ex = (CFG().exclude || []).map(t => norm(t).toLowerCase());
+    S.excl = ex.length ? [...new Set(all.filter(e => !/^pseudo\./.test(e.id) && ex.includes(norm(e.text).toLowerCase())).map(e => e.id))] : [];
+    S.exclRx = ex.map(t => rxOf(t));
+    if (ex.length && !S.excl.length) S.log.push('exclude sem stat no trade: ' + ex.join(' / '));
+  }
+  const excluded = it => (S.exclRx || []).length && allMods(it).some(m => S.exclRx.some(r => r.test(norm(m.x))));
+  // nivel do item: mod do template + equivalentes (levelAlso)
+  function levelOf(texts, lv) { let v = valueOf(texts, lv) || 0; for (const a of (lv.alts || [])) v += valueOf(texts, a) || 0; return v; }
 
   // ---- leitura dos mods de um item do trade ----
   function modTexts(it) {
@@ -233,9 +260,11 @@
       if (Object.keys(eqf).length) filters.equipment_filters = { filters: eqf };
       // statgroup.N indexa so os grupos de PESO (verificado ao vivo: com 1 grupo de peso e mais grupos and/count, so statgroup.0 existe)
       const stats = [];
-      if (k) stats.push({ type: 'and', filters: [{ id: lv.id, value: { min: k } }] });
+      if (k && lv.ids && lv.ids.length > 1) stats.push({ type: 'count', filters: lv.ids.map(id => ({ id, value: { min: k } })), value: { min: 1 } });
+      else if (k) stats.push({ type: 'and', filters: [{ id: lv.id, value: { min: k } }] });
       if (tier.kind === 'and') stats.push({ type: 'and', filters: M.map(f => ({ id: f.id, value: { min: floorV(f.ref, tier.ratio) } })) });
       else if (tier.kind === 'count') stats.push({ type: 'count', filters: M.map(f => ({ id: f.id, value: { min: floorV(f.ref, tier.ratio) } })), value: { min: M.length - tier.miss } });
+      if (S.excl && S.excl.length) stats.push({ type: 'not', filters: S.excl.map(id => ({ id })) });
       if (useW) stats.push({ type: 'weight', filters: wf, value: { min: 1 } });
       if (!stats.length) stats.push({ type: 'and', filters: [] });
       const sort = pd ? { pdps: 'desc' } : (useW ? { 'statgroup.0': 'desc' } : { price: 'asc' });
@@ -253,7 +282,7 @@
   function calcOf(it, texts) {
     const C = S.C; if (!C) return '';
     const parts = [];
-    for (const f of [...C.level, ...C.main]) { const v = valueOf(texts, f); if (v == null) continue; parts.push(shortOf(f.label || f.id).replace(/^to /, '').slice(0, 20) + ' ' + Math.round(v * 10) / 10 + '/' + (f.ref != null ? Math.round(f.ref * 10) / 10 : '?')); }
+    for (const f of [...C.level, ...C.main]) { const v = C.level.includes(f) ? levelOf(texts, f) : valueOf(texts, f); if (v == null) continue; parts.push(shortOf(f.label || f.id).replace(/^to /, '').slice(0, 20) + ' ' + Math.round(v * 10) / 10 + '/' + (f.ref != null ? Math.round(f.ref * 10) / 10 : '?')); }
     for (const a of C.axes) { const v = Number(it.extended && it.extended[a.key]) || 0; parts.push(a.label + ' ' + Math.round(v) + '/' + Math.round(a.value)); }
     return parts.join(', ');
   }
@@ -261,7 +290,7 @@
     const it = x.item, texts = modTexts(it), C = S.C, W = CFG().weights;
     if (!C) { const q = x.listing && x.listing.price; const e = q && S.rates[q.currency] != null ? q.amount * S.rates[q.currency] : null; return { id: x.id, sim: null, info: { ax: [], lv: null, mods: [] }, sec: 0, price: q ? { a: q.amount, c: q.currency } : null, ex: e, nm: it.name || '' }; }
     const comps = [], info = { lv: null, ax: [], mods: [] };
-    if (C.level[0]) { const v = valueOf(texts, C.level[0]); info.lv = v; comps.push({ w: W.level, r: ratio(v || 0, C.level[0].min) }); }
+    if (C.level[0]) { const v = levelOf(texts, C.level[0]); info.lv = v; comps.push({ w: W.level, r: ratio(v || 0, C.level[0].min) }); }
     for (const a of C.axes) { const v = Number(it.extended && it.extended[a.key]) || 0; info.ax.push(a.label + ' ' + Math.round(v) + ' (' + Math.round(100 * v / a.value) + '%)'); comps.push({ w: W.base / C.axes.length, r: Math.min(1, v / a.value) }); }
     for (const f of C.main) { const v = valueOf(texts, f); if (v == null) continue; const r = ratio(v, f.ref); if (r < 0.995) info.mods.push(f.short.slice(0, 22) + ' ' + Math.round(r * 100) + '%'); comps.push({ w: W.mod, r }); }
     const sw = comps.reduce((s, c) => s + c.w, 0);
@@ -288,7 +317,7 @@
     for (const p of S.plan) {
       if (!p.items) continue;
       p.viol = sortViolations(p);
-      const rows = p.items.map(rowOf).sort((a, b) => ((b.sim == null ? 0 : b.sim) - (a.sim == null ? 0 : a.sim)) || ((a.ex == null ? 1e12 : a.ex) - (b.ex == null ? 1e12 : b.ex)));
+      const rows = p.items.filter(x => !excluded(x.item)).map(rowOf).sort((a, b) => ((b.sim == null ? 0 : b.sim) - (a.sim == null ? 0 : a.sim)) || ((a.ex == null ? 1e12 : a.ex) - (b.ex == null ? 1e12 : b.ex)));
       p.rows = rows.filter(r => r.sim == null || r.sim >= cfg.floor).filter(r => p.anchor || !seen.has(r.id)).slice(0, p.anchor ? 3 : cfg.top);
       if (!p.anchor) p.rows.forEach(r => seen.add(r.id));
     }
@@ -307,8 +336,11 @@
           if (!T.unique) {
             const want = new Set((T.filters || []).map(f => f.id));
             const r = await call('static', '/api/trade2/data/stats'); const j = await r.json();
-            for (const g of (j.result || [])) for (const e of (g.entries || [])) if (want.has(e.id)) S.dict[e.id] = { text: e.text };
+            const all = [];
+            for (const g of (j.result || [])) for (const e of (g.entries || [])) { all.push({ id: e.id, text: e.text }); if (want.has(e.id)) S.dict[e.id] = { text: e.text }; }
             S.C = classify(T);
+            linkLevelAlso(S.C, all);
+            linkExclude(all);
           }
           S.divEx = await rateEx('divine');
           if (!S.divEx) throw new Error('sem taxa do divine (poe.ninja e Bulk Exchange falharam)');
@@ -354,7 +386,7 @@
   const flat = () => { const out = []; S.plan.forEach((p, i) => (p.rows || []).forEach(r => out.push({ n: out.length + 1, i, p, r }))); return out; };
   const tag = p => p.anchor ? 'ancora' : (p.k == null ? (S.T && S.T.unique ? 'unique' : '') : 'niv' + p.k) + (S.tiers && S.tiers.length > 1 && !p.anchor ? (p.k == null ? '' : '/') + 'E' + (p.tier + 1) : '');
   const api = {
-    version: 1,
+    version: 3,
     step,
     reset() { S = fresh(); try { sessionStorage.removeItem(KEY); } catch (e) { /* sem storage */ } return 'ok'; },
     // recupera o ultimo resultado desta aba depois de navegar nela (cola o script de novo antes); vale 3 h

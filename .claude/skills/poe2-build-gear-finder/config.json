@@ -28,6 +28,12 @@
    "miss": null
   }
  ],
+ "levelAlso": {
+  "Level of all Melee Skills": [
+   "Level of all Attack Skills"
+  ]
+ },
+ "exclude": [],
  "secondary": {
   "default": [
    "Accuracy Rating",

@@ -8,3 +8,6 @@ secrets/
 # Cache local das skills
 .cache/
 node_modules/
+
+# notas pessoais da build
+notas-build-eviscerate.md
