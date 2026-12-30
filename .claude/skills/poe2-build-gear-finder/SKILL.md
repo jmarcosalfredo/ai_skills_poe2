@@ -46,7 +46,7 @@ Verificado em 2026-12-19: a conferência (ao vivo, sem clicar, busca estreita co
 ## Como compara
 - O **template** é a busca que o próprio Mobalytics monta pra peça: mods e o valor exato rolado. Uniques têm só o nome.
 - Cada filtro do template é classificado pelo texto oficial (`data/stats`):
-  - **nível** (`Level of ...`): o de maior valor vira o **degrau** do escalonamento;
+  - **nível** (`Level of ...`): o de maior valor vira o **degrau** do escalonamento. Níveis equivalentes (`levelAlso` na config; hoje `+Attack Skills` conta junto com `+Melee Skills`) somam no nível do item, e a busca do degrau aceita qualquer um deles (grupo `count` min 1). Um item com +2 Melee e +1 Attack não entra na busca do degrau 3, mas aparece num degrau mais baixo com o nível certo;
   - **base** (pDPS nas armas = (dano mín + máx) / 2 × velocidade; armadura/evasão/escudo nas defesas): vira o eixo da busca e já cobre os mods de % dano físico, dano físico adicionado e % de defesa;
   - **secundário** (lista em `config.json`: precisão, leech, splash, rage máxima, stun threshold, mana máxima etc.): **primeiro a ser sacrificado**; não entra na conta, só aparece como `sec k/n`;
   - **principal**: todo o resto (vida, resistências, movimento, spirit, atributos...).
@@ -78,4 +78,7 @@ Verificado em 2026-12-19: a conferência (ao vivo, sem clicar, busca estreita co
 - [x] Teleporte ao vivo: o usuário testou no terminal dele em 2026-12-19 e funcionou.
 - [x] Conta da resistência elemental total (2026-12-19): numa bota do teste do usuário a skill leu 39% do template e o trade somava ~30. Causa provável: **runas** (o log de luvas mostrou `R +18% to Lightning Resistance`; 12 explícito + 18 de runa = 30). O pseudo de resistência total agora soma runas e encantamentos; os outros mods continuam só pelo explícito. Testado em mock; falta confirmar com uma bota/luva com runa de resistência ao vivo (a linha `lido:` mostra o valor lido).
 - [ ] Confirmar ao vivo que o teto `exalted_divine` traz anúncios em chaos e outras moedas (confirmado só pra exalted e divine; a sonda de 2026-12-18 tomou 429 e foi interrompida).
+- [x] Níveis equivalentes (`levelAlso`, 2026-12-27): mock e ao vivo na Greatsword em 60 div (grupo `count` aceito, sem 429). Sem teste ao vivo: item com nível misto (Melee + Attack).
+- [x] Mods proibidos (`exclude`, 2026-12-27): grupo `not` + descarte local; mock e ao vivo (68 anúncios, nenhum com o mod).
+- [ ] Ordenação por prioridade do usuário (ex.: pDPS > nível > attack speed > leech): hoje a semelhança satura em 100% acima do template; foi feita à mão na aba em 2026-12-27.
 - [ ] Âncora ao vivo (na espada a melhor semelhança ficou em 93%, não disparou).
