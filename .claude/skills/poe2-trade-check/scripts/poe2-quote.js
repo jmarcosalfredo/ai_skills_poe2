@@ -1,8 +1,8 @@
-// poe2-quote.js v6 - cotacao de itens da loja do PoE2 (rodar na aba pathofexile.com/trade2, logado).
+// poe2-quote.js v10 - cotacao de itens da loja do PoE2 (rodar na aba pathofexile.com/trade2, logado).
 // Pilhas (Bulk Exchange) e taxas de moeda vem do poe.ninja quando window.__POE2_NINJA estiver preenchido.
 // Raros/magicos: filtros do item inteiro (categoria, dps, defesas, corrompido) + so os mods que importam.
 (() => {
-  if (window.__poe2 && window.__poe2.version === 9) return 'poe2 helper ja carregado';
+  if (window.__poe2 && window.__poe2.version === 10) return 'poe2 helper ja carregado';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const DEF = {
     account: '', shopTab: '', status: 'securable', top: 5, tolerance: 0.9, maxMods: 4, useNinja: true, floorEx: 2, cacheMinutes: 30, spreadMax: 5,
@@ -112,7 +112,8 @@
     return m ? parseInt(m[0], 10) : 1;
   }
   const kindOf = it => (it.frameType === 5 || (it.properties || []).some(p => p.name === 'Stack Size')) ? 'stack'
-    : it.rarity === 'Unique' ? 'unique' : (it.rarity === 'Rare' || it.rarity === 'Magic') ? 'mods' : 'other';
+    : it.rarity === 'Unique' ? 'unique' : (it.rarity === 'Rare' || it.rarity === 'Magic') ? 'mods'
+    : (it.rarity === 'Normal' && it.ilvl && (weaponCat(it) || gearCat(it))) ? 'base' : 'other';
 
   // ---- Raros e magicos: filtros do item inteiro + mods que importam ----
   // categoria de armaduras/bijuteria: vem do caminho do icone (base64 na URL); fallback pelo nome da base
@@ -272,6 +273,31 @@
     return at;
   }
 
+  // Base normal (arma/equipamento sem raridade): o valor vem do ilvl (libera os tiers de craft), da qualidade e dos sockets.
+  //  0 certeira: mesma base, ilvl exato, qualidade e sockets de runa >= os do item   1 mesma base, ilvl exato   2 mesma base, ilvl >= o do item
+  function baseAttempts(it) {
+    const qp = (it.properties || []).find(p => /^quality$/i.test(clean(p.name)));
+    const qual = qp ? (parseInt(String(qp.values && qp.values[0] && qp.values[0][0]).replace(/\D/g, ''), 10) || 0) : 0;
+    const nsock = (it.sockets || []).length;
+    const misc = { corrupted: { option: String(!!it.corrupted) }, mirrored: { option: 'false' } };
+    const lv = [{ exact: true, ext: true }, { exact: true, ext: false }, { exact: false, ext: false }];
+    const conf = [0, 0, 1], seenQ = new Set(), at = [];
+    lv.forEach((L, d) => {
+      const tf = { rarity: { option: 'normal' }, ilvl: L.exact ? { min: it.ilvl, max: it.ilvl } : { min: it.ilvl } }, eq = {}, ex = [];
+      if (L.ext && qual > 0) { tf.quality = { min: qual }; ex.push('qualidade>=' + qual); }
+      if (L.ext && nsock > 0) { eq.rune_sockets = { min: nsock }; ex.push(nsock + ' socket(s) de runa'); }
+      const filters = { misc_filters: { filters: misc }, type_filters: { filters: tf } };
+      if (Object.keys(eq).length) filters.equipment_filters = { filters: eq };
+      const query = { type: it.baseType, filters, stats: [{ type: 'and', filters: [] }] };
+      const key = JSON.stringify(query);
+      if (seenQ.has(key)) return;
+      seenQ.add(key);
+      const nivel = at.length;
+      at.push({ nivel, conf: conf[d], nota: (nivel === 0 ? 'certeira' : 'ampliada nivel ' + nivel) + ': base normal ' + it.baseType + ', ilvl ' + (L.exact ? it.ilvl + ' exato' : '>=' + it.ilvl) + (ex.length ? ', ' + ex.join(', ') : '') + (it.corrupted ? ', corrompido' : ', nao corrompido'), query });
+    });
+    return at;
+  }
+
   const r1 = x => x == null ? null : Math.round(x * 10) / 10, r3 = x => x == null ? null : Math.round(x * 1000) / 1000, r2 = x => x == null ? null : Math.round(x * 100) / 100;
 
   // ---- Cache entre rodadas (localStorage da aba do trade): guarda os anuncios comparaveis de cada item por impressao digital ----
@@ -286,7 +312,7 @@
   }
   async function gatherCached(entry) {
     const it = entry.item, kind = kindOf(it), c = CFG(), ttl = (c.cacheMinutes || 0) * 60000;
-    if (!ttl || (kind !== 'unique' && kind !== 'mods') || (c.only && !c.only.includes(kind))) return gather(entry);
+    if (!ttl || (kind !== 'unique' && kind !== 'mods' && kind !== 'base') || (c.only && !c.only.includes(kind))) return gather(entry);
     const fp = fpOf(it, kind, c), db = cacheLoad(), hit = db[fp], now = Date.now();
     if (hit && !c.noCache && now - hit.t < ttl) {
       const st = entry.listing.stash || {}, mins = Math.round((now - hit.t) / 60000);
@@ -307,7 +333,7 @@
     const st = entry.listing.stash || {};
     const base = { nome: it.name || it.typeLine, base: it.baseType, tipo: kind, pos: [st.x, st.y] };
     if (c.only && !c.only.includes(kind)) return { ...base, nota: 'pulado (cfg.only)' };
-    if (kind === 'other') return { ...base, nota: 'item normal, sem cotacao automatica' };
+    if (kind === 'other') return { ...base, nota: 'sem cotacao automatica (item normal que nao e arma nem equipamento, ou sem ilvl)' };
     if (kind === 'stack') {
       const si = await staticInfo(it.baseType);
       if (!si) return { ...base, nota: 'sem id no Bulk Exchange; cotar na mao' };
@@ -321,7 +347,7 @@
       if (!o) return { ...base, nota: 'sem preco (poe.ninja sem o item e Bulk Exchange falhou)' };
       return { ...base, nivel: 0, nota: 'Bulk Exchange, preco por unidade (ofertas-isca descartadas); poe.ninja sem o item', exchange: true, total: o.total, searchId: o.id, meuStack: stackOf(it), unitPrices: o.prices };
     }
-    const attempts = buildAttempts(it, kind);
+    const attempts = kind === 'base' ? baseAttempts(it) : buildAttempts(it, kind);
     if (!attempts.length) return { ...base, nota: 'sem mods explicitos pra buscar (item nao identificado ou so mods sem valor)' };
     let best = null;
     const esc = [];
@@ -420,6 +446,6 @@
     if (state.phase === 'rates') { await ensureRates(); state.phase = 'done'; }
     return { done: true, league: leagueName(), anunciosNaConta: state.shopTotal, itensNaAba: state.entries.length, fonteTaxas: state.rateSrc, taxasEx: state.rates, itens: finalize(), doCache: state.cacheHits || 0, log: state.log };
   }
-  window.__poe2 = { version: 9, step, modsFor: it => modList(it), reset: () => { state = fresh(); return 'ok'; }, get state() { return state; } };
-  return 'poe2 helper v9 carregado';
+  window.__poe2 = { version: 10, step, modsFor: it => modList(it), reset: () => { state = fresh(); return 'ok'; }, get state() { return state; } };
+  return 'poe2 helper v10 carregado';
 })()
