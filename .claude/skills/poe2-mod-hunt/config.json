@@ -1,0 +1,14 @@
+{
+  "status": "online",
+  "fetchN": 10,
+  "trollMult": 10,
+  "cacheMinutes": 10,
+  "currencies": ["exalted", "divine", "chaos", "mirror", "annul", "regal", "alch", "vaal"],
+  "presets": {
+    "cb-jewel": {
+      "label": "Joia com imunidade a Corrupted Blood",
+      "mods": ["Corrupted Blood cannot be inflicted on you"],
+      "category": "jewel"
+    }
+  }
+}

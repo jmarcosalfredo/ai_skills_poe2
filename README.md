@@ -10,6 +10,7 @@ Skills do [Claude](https://claude.com/claude-code) para **Path of Exile 2**. Cad
 |---|---|
 | [`poe2-trade-check`](.claude/skills/poe2-trade-check/SKILL.md) | Lê os itens de uma aba pública da sua loja e devolve uma cotação de mercado pra cada um, pra você saber por quanto relistar. |
 | [`poe2-build-gear-finder`](.claude/skills/poe2-build-gear-finder/SKILL.md) | Recebe o link de uma build do Mobalytics, uma peça e um orçamento (em qualquer moeda), acha no trade peças parecidas com a da build, mostra os mods exatos de cada uma e, se você mandar, te teleporta pro hideout do vendedor. |
+| [`poe2-mod-hunt`](.claude/skills/poe2-mod-hunt/SKILL.md) | Acha os anúncios mais baratos que têm um mod específico (ex.: joia com "Corrupted Blood cannot be inflicted on you", preset `cb-jewel`), com os mods exatos, o preço em div e marca de preço suspeito. Só lista. |
 
 ## poe2-trade-check
 
